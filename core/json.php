@@ -19,25 +19,6 @@ final class JSON
 
 	public static function Encode(mixed $value, bool $pretty = false): string
 	{
-		//PDO
-		//if ($param instanceof PDOStatement) {
-			/*
-				echo '[';
-				$isFirst = true;
-
-				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-					if (!$isFirst) echo ',';
-					echo json_encode($row);
-					$isFirst = false;
-					
-					ob_flush();  // Vynúti vypráško bufferu
-					flush();     // Vynúti odoslanie k klientu
-				}
-
-				echo ']';
-			*/
-		//}
-
 		$flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 		if($pretty) $flags |= JSON_PRETTY_PRINT;
 		return json_encode($value, flags: JSON_THROW_ON_ERROR | $flags);

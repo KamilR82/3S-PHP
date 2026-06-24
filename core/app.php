@@ -3,6 +3,7 @@
 declare(strict_types = 1);
 
 const FRAMEWORK = '3S PHP Framework'; //Framework name
+const DEVELOPER_MODE = false; //hard debug
 
 if(!defined('CONFIG')) define('CONFIG', 'config.php'); //supported config file types: .php .env .ini
 
@@ -30,11 +31,17 @@ define('GC_MINLIFETIME', 600); //minimal lifetime of the session on the server s
 define('GC_DIVISOR', defined('APP_DEBUG') ? 1 : 100); //chance of garbage collection routine is started (1 = 100%; 100 = 1%)
 
 //SERVER CONSTANTS
-define('DOMAIN', $_SERVER['SERVER_NAME']); //from server config (without port)
-define('DIR_ROOT', $_SERVER['DOCUMENT_ROOT'] . '/'); // /data/0/4/01234567-aaaa-0000-bbbb-123456789abc/[domain.com]/sub/[subdomain]/
-define('DIR_WORK', dirname($_SERVER['SCRIPT_NAME'])); // /dir1/dir2/dir3/dir4
-define('PATHFILE', $_SERVER['SCRIPT_NAME']); //path with executing script filename (without query string)
-define('FILENAME', basename($_SERVER['SCRIPT_NAME'])); //currently executing script filename (without query string)
+define('DOMAIN', $_SERVER['SERVER_NAME']); //defined in server config (without port)
+define('DIR_ROOT', $_SERVER['DOCUMENT_ROOT'] . '/'); //absolute server path defined in server config /data/0/4/01234567-aaaa-0000-bbbb-123456789abc/[domain.com]/sub/[subdomain]/
+
+define('PATHFILE', $_SERVER['SCRIPT_FILENAME']); //absolute server path of the script with executing script filename
+define('DIR_WORK', dirname(PATHFILE)); //absolute server path
+
+define('PATHFILE_WEB', $_SERVER['SCRIPT_NAME']); //relative web path with executing script filename (without query string)
+define('DIR_WORK_WEB', dirname(PATHFILE_WEB)); //relative web path /dir1/dir2/dir3/dir4
+
+define('FILENAME', basename(PATHFILE_WEB)); //currently executing script filename (without query string)
+define('QUERY_STRING', $_SERVER['QUERY_STRING'] ?? ''); //without '?'
 
 //Parent Singleton Class
 interface iSingleton
@@ -138,14 +145,34 @@ final class App extends Singleton
 		return '';
 	}
 
-	public static function IsPage(string $url = ''): bool
+	public static function IsPage(string $url = '', bool $query = false): bool
 	{
-		return (PATHFILE === parse_url($url,  PHP_URL_PATH)) && (DOMAIN === parse_url($url, PHP_URL_HOST));
+		if ($url === '') $url = PATHFILE_WEB . ($query && QUERY_STRING !== '' ? '?' . QUERY_STRING : ''); //if ($url === '') return false;
+
+		$host = parse_url($url, PHP_URL_HOST);
+		$path = parse_url($url, PHP_URL_PATH);
+
+		if ($path === null) return false;
+		if ($host !== null && $host !== DOMAIN) return false;
+		if ($path !== PATHFILE_WEB) return false;
+
+		if (!$query) return true; //don't compare query
+
+		$urlQuery = parse_url($url, PHP_URL_QUERY) ?? '';
+
+		parse_str($urlQuery, $urlParams);
+		parse_str(QUERY_STRING, $curParams);
+
+		return $urlParams == $curParams;
 	}
 
-	public static function Protect(string $filename): void //$filename = __FILE__ everytime!
+	public static function Protect(string $file): void //App::Protect(__FILE__); always!!!
 	{
-		if(basename($filename) === FILENAME) self::Die('Forbidden!', Response_Code::Forbidden);
+		$scriptPath = realpath(PATHFILE);
+		$filePath = realpath($file);
+
+		if ($scriptPath === false || $filePath === false) return;
+		if ($filePath === $scriptPath) self::Die('Forbidden!', Response_Code::Forbidden);
 	}
 
 	public static function Reload(bool $remove_params = false): void {

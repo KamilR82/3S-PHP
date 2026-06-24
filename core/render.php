@@ -124,5 +124,15 @@ trait Render
 		echo PHP_EOL, sprintf('<!-- Loaded in %.04f seconds. (core modules) -->', self::$time_start);
 		echo PHP_EOL, sprintf('<!-- Build in %.04f seconds. (user scripts) -->', self::$time_end);
 		echo PHP_EOL, sprintf('<!-- Done in %.04f seconds. (render output) -->', App::Time());
+		
+		//files
+		if(App::Env('APP_DEBUG') && DEVELOPER_MODE) {
+			echo PHP_EOL, PHP_EOL, '<!-- DEVELOPER OUTPUT';
+			echo PHP_EOL, 'Files used:';
+			echo PHP_EOL, "\t", implode(PHP_EOL . "\t", get_included_files());
+			echo PHP_EOL, 'Page workflow:';
+			echo PHP_EOL, "\t", implode(PHP_EOL . "\t", Page::Workflow());
+			echo PHP_EOL, '-->';
+		}
 	}
 }

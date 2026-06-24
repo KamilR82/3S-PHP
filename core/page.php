@@ -5,9 +5,6 @@ declare(strict_types = 1);
 require_once('app.php');
 App::Protect(__FILE__);
 
-//CONSTANTS
-const DEVELOPER_MODE = false; //hard debug
-
 //DIRS
 define('DIR_IMAGES', 'images');
 define('DIR_STYLES', 'styles');
@@ -28,7 +25,7 @@ abstract class Node implements \Stringable, \Countable, \IteratorAggregate, \Arr
 
 	public function add(Node $node, bool $add = true): self //not final
 	{
-		if(DEVELOPER_MODE) echo('<!-- '.App::GetCallerStr().' + ADD '.$node->__debugInfo()['tag:id'].' TO '.$this->__debugInfo()['tag:id'].' -->'.PHP_EOL);
+		if(DEVELOPER_MODE) Page::Workflow(App::GetCallerStr().' + ADD '.$node->__debugInfo()['tag:id'].' TO '.$this->__debugInfo()['tag:id']);
 
 		if(App::Env('APP_DEBUG')) {
 			$parent = $this; //parent of future child (who will not be adopted)
@@ -53,7 +50,7 @@ abstract class Node implements \Stringable, \Countable, \IteratorAggregate, \Arr
 
 	final public function clear(): self //remove all children
 	{
-		if(DEVELOPER_MODE) echo('<!-- '.App::GetCallerStr().' - CLEAR '.$this->__debugInfo()['tag:id'].' REMOVED '.count($this).' -->'.PHP_EOL);
+		if(DEVELOPER_MODE) Page::Workflow(App::GetCallerStr().' - CLEAR '.$this->__debugInfo()['tag:id'].' REMOVED '.count($this));
 
 		if(!$this->void()) $this->children = [];
 		return $this;
@@ -61,7 +58,7 @@ abstract class Node implements \Stringable, \Countable, \IteratorAggregate, \Arr
 
 	final public function rem(Node $node): self //remove child from self
 	{
-		if(DEVELOPER_MODE) echo('<!-- '.App::GetCallerStr().' - REM '.$node->__debugInfo()['tag:id'].' FROM '.$node->parent ->__debugInfo()['tag:id'].' -->'.PHP_EOL);
+		if(DEVELOPER_MODE) Page::Workflow(App::GetCallerStr().' - REM '.$node->__debugInfo()['tag:id'].' FROM '.$node->parent ->__debugInfo()['tag:id']);
 
 		unset($this->children[spl_object_id($node)]); //remove children[node_id]
 		$node->parent = null;
@@ -288,7 +285,7 @@ class Element extends Node
 
 	public function __construct(public readonly string $tag, mixed ...$data)
 	{
-		if(DEVELOPER_MODE) echo('<!-- '.App::GetCallerStr().' * CREATED '.$this->__debugInfo()['tag:id'].' -->'.PHP_EOL);
+		if(DEVELOPER_MODE) Page::Workflow(App::GetCallerStr().' * CREATED '.$this->__debugInfo()['tag:id']);
 
 		if (!preg_match('/^[a-zA-Z][a-zA-Z0-9:-]*$/', $tag)) throw new \InvalidArgumentException("Invalid tag name: {$tag}");
 		if(isset(self::TAG_SINGULARS[strtolower($this->tag)])) $this->children = null; //is singular?
@@ -322,7 +319,7 @@ class Element extends Node
 	final public function add(Node $node, bool $add = true): self
 	{
 		if($node instanceof Element && $node->flag === false) { //close
-			if(DEVELOPER_MODE) echo('<!-- '.App::GetCallerStr().' / CLOSE '.$node->tag.' IN '.$this->active->__debugInfo()['tag:id'].' -->'.PHP_EOL);
+			if(DEVELOPER_MODE) Page::Workflow(App::GetCallerStr().' / CLOSE '.$node->tag.' IN '.$this->active->__debugInfo()['tag:id']);
 
 			$id = $node['id'] ?? ''; //element property id
 			$parent = $this->active()->is($node->tag, $id) ? $this->active() : $this->active()->parent($node->tag, $id); //check self or parents
@@ -529,6 +526,8 @@ final class Page extends Singleton
 	private static float $time_start = 0;
 	private static float $time_end = 0;
 
+	private static array $workflow = []; //for developer mode only
+
 	private static string $separator = ' '; //for implode parts of texts and comments
 
 	private static ?Element $html = null; //root element
@@ -546,11 +545,17 @@ final class Page extends Singleton
 		if(method_exists(__CLASS__, 'Metadata')) self::Metadata(); //head
 		self::$html->head(false); //close head
 		//create body
-		self::$body = new Element('body', true); //create body
+		self::$body = new Element('body', true, id: 'app'); //create body (id="app" is not used in the framework, only for custom js)
 		self::$html->add(self::$body); //open body
 		if(method_exists(__CLASS__, 'Begin')) self::Begin(); //body begin
 		//dont close body - keep it open (active) for user input
 	}
+
+    public static function Workflow(string $text = ''): array
+    {
+		if($text !== '') self::$workflow[] = $text; //add
+        return self::$workflow; //get all
+    }
 
 	public static function Active(?Element $element = null): Element //get
 	{
