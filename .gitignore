@@ -1,30 +1,33 @@
-/vendor/
-node_modules/
-npm-debug.log
-yarn-error.log
+*.env
+*.ini
+*.log
+*.key
+*.swp
+*.cache
+*.local
+*.lock
+*.db
+*.backup
 
-# Laravel 4 specific
-bootstrap/compiled.php
-app/storage/
+config.php
 
-# Laravel 5 & Lumen specific
-public/storage
-public/hot
+storage/
+uploads/
+vendor/
+build/
+cache/
+temp/
+tmp/
+logs/
+log/
+var/
 
-# Laravel 5 & Lumen specific with changed public path
-public_html/storage
-public_html/hot
+# IDE
+.idea/
+.fleet/
+.vscode/
 
-storage/*.key
-.env
-Homestead.yaml
-Homestead.json
-/.vagrant
-.phpunit.result.cache
-
-/public/build
-/storage/pail
-.env.backup
-.env.production
-.phpactor.json
-auth.json
+# System files
+.DS_Store
+Thumbs.db
+Desktop.ini
