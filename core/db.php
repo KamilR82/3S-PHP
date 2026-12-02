@@ -7,6 +7,8 @@ App::Protect(__FILE__);
 
 final class DB extends PDO
 {
+	private static array $shared = []; //shared connections - one per preset during request
+
 	public function __construct(
 		string $dsn,
 		?string $username = null,
@@ -24,7 +26,13 @@ final class DB extends PDO
 		$this->setAttribute(PDO::ATTR_STATEMENT_CLASS, [DBStatement::class]); // custom PDOStatement
 	}
 
-	public static function Open(string $preset = '', array $options = []): self {
+	public static function Open(string $preset = '', array $options = []): self 
+	{
+		return self::$shared[$preset] ??= self::Create($preset, $options);
+	}
+
+	private static function Create(string $preset = '', array $options = []): self //new connection (do not name it Connect - PDO::connect() exists since PHP 8.4)
+	{
 		if($preset === '') $preset = 'DB_';
 		else $preset = 'DB_' . strtoupper($preset) . '_';
 
@@ -131,14 +139,169 @@ final class DB extends PDO
 		);
 	}
 
-	// shortcut for prepare + bind_param + execute
-	public function execute_query(string $query, ?array $params = null): PDOStatement|false {
-		$stmt = $this->prepare($query, [PDO::ATTR_CURSOR => PDO::CURSOR_FWDONLY]);
+	// QUERY HELPERS
+
+	public function execute_query(string $query, ?array $params = null, array $options = []): DBStatement|false //wrapper (mysqli style)
+	{
+		return $this->Run($query, $params, $options);
+	}
+
+	public function Run(string $query, ?array $params = null, array $options = []): DBStatement|false // execute_query = shortcut for prepare + bind_param + execute
+	{
+		$stmt = $this->prepare($query, $options);
 		if($stmt !== false) {
 			$stmt->setFetchMode(PDO::FETCH_ASSOC); //recordset is returned as an associative array 
-			$stmt->execute($params);
+			$stmt->Execute($params);
 		}
 		return $stmt;
+	}
+
+	public function Affected(string $query, ?array $params = null): int //INSERT/UPDATE/DELETE -> affected rows
+	{
+		$stmt = $this->Run($query, $params);
+		if ($stmt === false) return 0;
+		$count = $stmt->rowCount();
+		$stmt->closeCursor();
+		return $count;
+	}
+
+	public function Row(string $query, ?array $params = null, int $row = 0): ?array //(first) row or null
+	{
+		// PDO MySQL does not support PDO::CURSOR_SCROLL. use LIMIT 1 OFFSET $row
+		$stmt = $this->Run($query, $params, $row > 0 ? [PDO::ATTR_CURSOR => PDO::CURSOR_SCROLL] : [PDO::ATTR_CURSOR => PDO::CURSOR_FWDONLY]); //PDO::CURSOR_FWDONLY is default
+		if ($stmt === false) return null;
+		$data = $row > 0
+			? $stmt->fetch(PDO::FETCH_ASSOC, PDO::FETCH_ORI_ABS, $row)
+			: $stmt->fetch(PDO::FETCH_ASSOC);
+		$stmt->closeCursor();
+		return $data === false ? null : $data;
+	}
+
+	public function Value(string $query, ?array $params = null, int|string $column = 0, int $row = 0): mixed //(first) column of (first) row or null
+	{
+		$data = $this->Row($query, $params, $row);
+		return $data[$column] ?? null;
+	}
+
+	public function DatabaseName(): ?string
+	{
+		$sql = match ($this->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+			'mysql' => 'SELECT DATABASE()',
+			'pgsql' => 'SELECT current_database()',
+			'sqlsrv', 'dblib' => 'SELECT DB_NAME()',
+			default => null
+		};
+		return $sql !== null ? $this->Value($sql) : null;
+	}
+
+	public function All(string $query, ?array $params = null): ?array //all rows
+	{
+		$stmt = $this->Run($query, $params);
+		if ($stmt === false) return null;
+		$data = $stmt->fetchAll(PDO::FETCH_ASSOC);
+		$stmt->closeCursor();
+		return $data;
+	}
+
+	public function AllCached(string $query, ?array $params = null, string $note = '', int $expire = 0 /* minutes */, ?self $cache_db = null): ?array //read from cache or write to cache from db
+	{
+		$cache_db ??= $this; //database for cache
+		$driver = $cache_db->getAttribute(PDO::ATTR_DRIVER_NAME);
+		$table = 'cache'; //table name for cache
+		$expire = max(0, $expire);
+
+		// Driver-specific SQL
+		[$create, $select, $upsert] = match ($driver) {
+
+			// MySQL / MariaDB
+			'mysql' => [
+				"CREATE TABLE IF NOT EXISTS `$table` (
+					`unique` VARCHAR(128) NOT NULL,
+					`ts` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+					`note` VARCHAR(255) DEFAULT NULL,
+					`data` JSON DEFAULT NULL,
+					PRIMARY KEY (`unique`)
+				)",
+				"SELECT `data` FROM `$table`
+					 WHERE `unique` = ?
+					 AND (? = 0 OR `ts` >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? MINUTE))
+					 LIMIT 1",
+				"INSERT INTO `$table` (`unique`, `note`, `data`) VALUES (?, ?, ?)
+					 ON DUPLICATE KEY UPDATE `note` = VALUES(`note`), `data` = VALUES(`data`)"
+			],
+
+			// PostgreSQL
+			'pgsql' => [
+				'CREATE TABLE IF NOT EXISTS "'.$table.'" (
+					"unique" VARCHAR(128) PRIMARY KEY,
+					"ts" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+					"note" VARCHAR(255) DEFAULT NULL,
+					"data" JSONB DEFAULT NULL
+				)',
+				'SELECT "data" FROM "'.$table.'"
+					 WHERE "unique" = ?
+					 AND (? = 0 OR "ts" >= CURRENT_TIMESTAMP - (? * INTERVAL \'1 minute\'))
+					 LIMIT 1',
+				'INSERT INTO "'.$table.'" ("unique", "note", "data") VALUES (?, ?, ?)
+					 ON CONFLICT ("unique") DO UPDATE
+					 SET "note" = EXCLUDED."note",
+						 "data" = EXCLUDED."data",
+						 "ts" = CURRENT_TIMESTAMP'
+			],
+
+			// SQL Server / dblib
+			'sqlsrv', 'dblib' => [
+				"IF OBJECT_ID(N'dbo.$table', N'U') IS NULL
+					 CREATE TABLE [dbo].[$table] (
+						[unique] VARCHAR(128) NOT NULL PRIMARY KEY,
+						[ts] DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP,
+						[note] NVARCHAR(255) DEFAULT NULL,
+						[data] NVARCHAR(MAX) DEFAULT NULL
+				 )",
+				"SELECT [data] FROM [dbo].[$table]
+					 WHERE [unique] = ?
+					 AND (? = 0 OR [ts] >= DATEADD(MINUTE, -?, CURRENT_TIMESTAMP))",
+				"MERGE [dbo].[$table] WITH (HOLDLOCK) AS target
+					 USING (SELECT ? AS [unique], ? AS [note], ? AS [data]) AS source
+					 ON target.[unique] = source.[unique]
+					 WHEN MATCHED THEN UPDATE SET
+						[note] = source.[note],
+						[data] = source.[data],
+						[ts] = CURRENT_TIMESTAMP
+					 WHEN NOT MATCHED THEN INSERT ([unique], [note], [data])
+						VALUES (source.[unique], source.[note], source.[data]);"
+			],
+
+			default => throw new \RuntimeException("Unsupported cache database driver: $driver")
+		};
+
+		// Create cache table
+		$cache_db->Run($create);
+
+		// Cache ID
+		$namespace = $this->DatabaseName() ?? ''; //source db name
+		$cache_id = hash('sha256', $namespace . "\0" . $query . "\0" . serialize($params));
+
+		// Read cache
+		$json = $cache_db->Value($select, [$cache_id, $expire, $expire], 'data');
+		if (is_string($json))
+		{
+			$data = json_decode($json, true);
+			if (is_array($data)) return $data;
+		}
+
+		// Cache miss - read database
+		$data = $this->All($query, $params);
+		if ($data === null) return null;
+
+		// Write cache
+		if (!empty($data))
+		{
+			$json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+			if ($json !== false) $cache_db->Run($upsert, [$cache_id, $note !== '' ? $note : null, $json]);
+		}
+
+		return $data;
 	}
 }
 
@@ -196,7 +359,8 @@ final class DBStatement extends PDOStatement
 		'HY093' => 'Invalid parameter number',
 	];
 
-	private static function State(string $state): string {
+	private static function State(string $state): string
+	{
 		if ($state === '') return 'Unknown';
 		$state = strtoupper($state);
 		if (isset(self::SQL_STATE[$state])) return self::SQL_STATE[$state];
@@ -227,7 +391,8 @@ final class DBStatement extends PDOStatement
 		//2006 => 'Database connection was lost.',
 	];
 
-	private function Exception(?\PDOException $e = null): bool {
+	private function Exception(?\PDOException $e = null): bool
+	{
 		$errorInfo = $this->errorInfo();
 		$state = (string) ($errorInfo[0] ?? $e?->getCode() ?? '');
 		$code = (int) ($errorInfo[1] ?? $e?->errorInfo[1] ?? 0);
@@ -252,7 +417,7 @@ final class DBStatement extends PDOStatement
 		return false;
 	}
 
-	public function execute(?array $params = null): bool //override
+	public function Execute(?array $params = null): bool //override PDOStatement::execute
 	{
 		try {
 			$result = parent::execute($params);
