@@ -10,7 +10,7 @@ if(!defined('CONFIG')) define('CONFIG', 'config.php'); //supported config file t
 //DEFAULT VALUES
 define('APP_DEBUG', true); //DEVELOPMENT OR PRODUCTION
 define('APP_NAME', FRAMEWORK); //etc. Company / Information System
-define('APP_TIMEZONE', date_default_timezone_get()); //timezone used by all date/time functions
+define('APP_TIMEZONE', date_default_timezone_get()); //timezone used by all date/time functions (default from server time zone)
 define('APP_ENCODING', 'UTF-8'); //UTF-8 = 1-4 bytes
 define('APP_BUFFERING', false); //output buffering
 define('APP_ERROR_CODE', null); //null=default or 200=Success
@@ -181,7 +181,7 @@ final class App extends Singleton
 
 	public static function Redirect(string $page = '')
 	{
-		Response::Redirect(Request::GetProtocol() . DOMAIN . DIR_WORK . '/' . $page);
+		Response::Redirect(Request::GetProtocol() . DOMAIN . DIR_WORK_WEB . $page);
 	}
 
 	public static function Load(string $file, string $dir = '', bool $silent = false): ?array {
