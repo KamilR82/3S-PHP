@@ -31,36 +31,45 @@ final class Lang extends Singleton
 		if(App::IsCookie('language')) Lang::Set(App::GetCookie('language')); //set language from cookie
 	}
 
+	private static function LocaleByLang(string $lang): string
+	{
+		if($lang !== '' && !str_contains($lang, '_'))
+		{
+			$lang .= '_' . match(strtolower($lang))
+			{
+				'be' => 'BY', //belarusian
+				'cs' => 'CZ', //czech
+				'da' => 'DK', //danish
+				'en' => 'US', //american english
+				'ja' => 'JP', //japanese
+				'ko' => 'KR', //korean
+				'lb' => 'LU', //luxembourgish
+				'nb' => 'NO', //norway
+				'sl' => 'SI', //slovenian
+				'sv' => 'SE', //swedish
+				'uk' => 'UA', //ukrainian
+				'vi' => 'VN', //vietnamese
+				'zh' => 'CN', //simplified chinese
+				default => strtoupper($lang), //language = country (slovak, polish, etc.)
+			};
+		}
+		return $lang;
+	}
+
 	public static function Locale(string $locale = '0' /* 0 = getter */, string $code_page = 'utf8' /* not utf-8 */, int $category = LC_ALL): string
 	{
-		//"<language>_<country>.<code_page>"
-		if(!empty($locale) && !str_contains($locale, '.'))
-		{
-			if(!str_contains($locale, '_'))
-			{
-				$locale .= '_' . match($locale)
-				{
-					'be' => 'BY', //belarusian
-					'cs' => 'CZ', //czech
-					'da' => 'DK', //danish
-					'en' => 'US', //american
-					'ja' => 'JP', //japanese
-					'ko' => 'KR', //korean
-					'lb' => 'LU', //luxembourgish
-					'nb' => 'NO', //norway
-					'sl' => 'SI', //slovenian
-					'sv' => 'SE', //swedish
-					'uk' => 'UA', //ukrainian
-					'vi' => 'VN', //vietnamese
-					'zh' => 'CN', //chinese
-					default => strtoupper($locale), //language = country (slovak, polish, etc.)
-				};
-			}
-			$locale .= '.' . $code_page;
+		//$locale = "<language>_<country>.<code_page>"
+
+		if($locale !== '0') $locale = self::LocaleByLang($locale); //primary (by user)
+		$locale2 = self::LocaleByLang(App::Env('APP_LOCALE')); //secondary (by framework)
+
+		if ($code_page !== '') {
+			if ($locale !== '' && !str_contains($locale, '.')) $locale .= '.' . $code_page;
+			if ($locale2 !== '' && !str_contains($locale2, '.')) $locale2 .= '.' . $code_page;
 		}
 
-		$return = setlocale($category, $locale); //$locale = '0' - setting is not affected, only the current setting is returned
-		if($return === false) throw new \InvalidArgumentException('Set locale error. Required locale: ' . $locale);
+		$return = setlocale($category, $locale, $locale2); //, ''); = skip unsupported and set system default. Missing locale never throws an error.
+		if($return === false) throw new \InvalidArgumentException("Set locale error. Required locale: $locale or $locale2");
 		return $return;
 	}
 
