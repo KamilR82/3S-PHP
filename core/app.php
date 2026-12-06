@@ -145,22 +145,22 @@ final class App extends Singleton
 		return '';
 	}
 
-	public static function IsPage(string $url = '', bool $query = false): bool
+	public static function IsPage(string $url = '', bool $params = false): bool
 	{
-		if ($url === '') $url = PATHFILE_WEB . ($query && QUERY_STRING !== '' ? '?' . QUERY_STRING : ''); //if ($url === '') return false;
+		if ($url === '') $url = PATHFILE_WEB . ($params && QUERY_STRING !== '' ? '?' . QUERY_STRING : '');
 
-		$host = parse_url($url, PHP_URL_HOST);
-		$path = parse_url($url, PHP_URL_PATH);
+		$parts = parse_url($url);
+		if ($parts === false || !isset($parts['path'])) return false;
 
-		if ($path === null) return false;
-		if ($host !== null && $host !== DOMAIN) return false;
+		$host = $parts['host'] ?? null;
+		$path = $parts['path'];
+
 		if ($path !== PATHFILE_WEB) return false;
+		if ($host !== null && strcasecmp($host, DOMAIN) !== 0) return false;
 
-		if (!$query) return true; //don't compare query
+		if (!$params) return true;
 
-		$urlQuery = parse_url($url, PHP_URL_QUERY) ?? '';
-
-		parse_str($urlQuery, $urlParams);
+		parse_str($parts['query'] ?? '', $urlParams);
 		parse_str(QUERY_STRING, $curParams);
 
 		return $urlParams == $curParams;
@@ -179,9 +179,10 @@ final class App extends Singleton
 		Response::Redirect(Request::GetURI($remove_params));
 	}
 
-	public static function Redirect(string $page = '')
+	public static function Redirect(string $page = '', bool $root = false, bool $force = false, bool $params = true): void
 	{
-		Response::Redirect(Request::GetProtocol() . DOMAIN . DIR_WORK_WEB . $page);
+		$url = Request::GetProtocol() . DOMAIN . ($root ? '' : DIR_WORK_WEB) . $page;
+		if ($force || !self::IsPage($url, $params)) Response::Redirect($url);
 	}
 
 	public static function Load(string $file, string $dir = '', bool $silent = false): ?array {
