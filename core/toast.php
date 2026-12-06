@@ -26,15 +26,15 @@ enum Toast_Type: string
 	
 Page::Style('toaster.css');
 
-// Page::Toast(Toast_Type::Info, 'text'); //New Inline Toast
+//Page::Toast(Toast_Type::Info, 'text'); //New Inline Toast
 
 final class Toast extends Element
 {
-    public function __construct(Toast_Type $type, mixed $text, int $autohide = 0)
+    public function __construct(Toast_Type $type, mixed $text, bool $autohide = false) //Page::Toast()
     {
 		$close = input(type: 'checkbox')->arialabel('Close'); //close 'X' button
-		parent::__construct('div', $text, $close); //make toast - calling the original element constructor
-		$this->class('toast', $type->value); //set color & icon
-		if ($autohide > 0) $this->attr('data-autohide', $autohide); //set autoclose time
+		$span = span($text, $close, class: 'toast-content'); //content
+		parent::__construct('div', $span); //make toast - calling the original element constructor
+		$this->class('toast', $type->value, $autohide ? 'autohide' : null); //set apperance
     }
 }

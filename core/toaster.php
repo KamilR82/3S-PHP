@@ -5,17 +5,20 @@ declare(strict_types = 1);
 require_once('app.php');
 App::Protect(__FILE__);
 
-Page::Script('autohide.js');
+Page::Style('toaster.css');
 
 /*
-	$toaster = Page::Toaster($seconds); //Init & toast sliced ​​bread
-	$toaster->Bread(Toast_Type::Info, 'text'); //prepare bread for next page reload
-	$toaster->Toast(Toast_Type::Info, 'text'); //New Classic Toast
+Toaster::Bread(Toast_Type::Alert, 'text'); //prepare bread for next page reload
+
+$toaster = Page::Toaster(); //Init toaster & toast sliced ​​bread
+$toaster->Toast(Toast_Type::Info, 'text'); //New Classic Toast
+
+Page::Toast(Toast_Type::Info, 'text'); //New Inline Toast
 */
 
 final class Toaster extends Element
 {
-    final public function __construct(private int $autohide = 8)
+    final public function __construct(private bool $autohide = true) //Page::Toaster();
     {
 		parent::__construct('div', id: 'toaster'); //create container
 
@@ -29,12 +32,12 @@ final class Toaster extends Element
 		}
     }
 
-    public function Toast(Toast_Type $type, mixed $text): void
+    public function Toast(Toast_Type $type, mixed $text): void //$toaster->Toast()
     {
 		$this->add(new Toast($type, $text, $this->autohide)); //put a toast into the toaster
     }
 
-    public function Bread(Toast_Type $type, mixed $text): void
+    public static function Bread(Toast_Type $type, mixed $text): void //Toaster::Bread()
     {
 		$_SESSION['toasts'][] = ['type' => $type->value, 'text' => serialize($text)]; //save to session
     }
