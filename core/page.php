@@ -348,12 +348,15 @@ class Element extends Node
 		return $this->active ?? $this;
 	}
 
-	final public function attr(string|array $key, mixed ...$val): self //attributes
+	final public function attr(string|array $key, mixed ...$val): self //attributes (or children)
 	{
 		if(is_array($key))
 		{
 			foreach ($key as $k => $v) {
-				if ($v instanceof self) $this->add($v);//is_int($k) child Element
+				if(is_int($k)) {
+					if ($v instanceof self) $this->add($v);// child Element
+					else $this->add(txt($v)); //child text
+				}
 				else $this->attr($k, $v); //if(is_string($k) || is_array($k)) attr recursion
 			}
 			return $this;
