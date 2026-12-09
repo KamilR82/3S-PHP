@@ -269,10 +269,10 @@ class Element extends Node
 		/* text */ 'textshadow' => 'text-shadow', 'textdecoration' => 'text-decoration', 'texttransform' => 'text-transform', 
 		/* align */ 'verticalalign' => 'vertical-align', 'textalign' => 'text-align', 'textalignlast' => 'text-align-last', 
 		/* spacing */ 'textindent' => 'text-indent', 'letterspacing' => 'letter-spacing', 'lineheight' => 'line-height', 'wordspacing' => 'word-spacing', 'whitespace' => 'white-space', 
-		/* svg */ 'strokewidth' => 'stroke-width', 
+		/* svg */ 'strokewidth' => 'stroke-width', 'textanchor' => 'text-anchor', 'dominant-baseline' => 'dominant-baseline', 
 		/* multi-value */
 		/* space */ 'class' => 'class', 'rel' => 'rel', 'ping' => 'ping', 'headers' => 'headers', 'sandbox' => 'sandbox',
-		/* aria */ 'arialabel' => 'aria-label', 'arialabelledby' => 'aria-labelledby', 'ariadescribedby' => 'aria-describedby', 'ariaowns' => 'aria-owns', 'ariacontrols' => 'aria-controls', 'ariaactivedescendant' => 'aria-activedescendant',
+		/* aria */ 'arialabel' => 'aria-label', 'arialabelledby' => 'aria-labelledby', 'ariadescribedby' => 'aria-describedby', 'ariaowns' => 'aria-owns', 'ariacontrols' => 'aria-controls', 'ariaselected' => 'aria-selected', 'ariaactivedescendant' => 'aria-activedescendant',
 		/* comma */ 'srcset' => 'srcset', 'sizes' => 'sizes', 'accept' => 'accept', 'httpequiv' => 'http-equiv',
 	]; //all must be lowercase !
 
@@ -352,7 +352,10 @@ class Element extends Node
 	{
 		if(is_array($key))
 		{
-			foreach ($key as $k => $v) $this->attr($k, $v); //recursion
+			foreach ($key as $k => $v) {
+				if ($v instanceof self) $this->add($v);//is_int($k) child Element
+				else $this->attr($k, $v); //if(is_string($k) || is_array($k)) attr recursion
+			}
 			return $this;
 		}
 
