@@ -37,8 +37,16 @@ final class Toaster extends Element
 		$this->add(new Toast($type, $text, $this->autohide)); //put a toast into the toaster
     }
 
-    public static function Bread(Toast_Type $type, mixed $text): void //Toaster::Bread()
+    public static function Bread(Toast_Type $type, mixed $text, bool $duplicates = false): void //Toaster::Bread()
     {
-		$_SESSION['toasts'][] = ['type' => $type->value, 'text' => serialize($text)]; //save to session
+		$toast = [
+			'type' => $type->value,
+			'text' => serialize($text)
+		];
+
+		$_SESSION['toasts'] ??= [];
+
+		if ($duplicates || !in_array($toast, $_SESSION['toasts'], true)) // prevent duplicates
+			$_SESSION['toasts'][] = $toast; // save to session
     }
 }
